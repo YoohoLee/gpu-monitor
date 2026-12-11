@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ISPL GPU Monitor</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/style.css">
+<script>
+  // 저장된 테마(없으면 기기 설정)를 먼저 적용해 깜빡임을 막는다
+  (function () {
+    try {
+      var t = localStorage.getItem('gm-theme');
+      if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+
+<!-- 로그인 -->
+<div id="gate" class="gate" hidden>
+  <div class="card">
+    <div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+    <h1>ISPL GPU Monitor</h1>
+    <p class="muted small">연구실 구성원만 볼 수 있습니다</p>
+    <form id="gateForm" autocomplete="off">
+      <input id="gatePw" type="password" placeholder="비밀번호" aria-label="비밀번호">
+      <button class="btn primary" type="submit" style="justify-content:center">들어가기</button>
+      <div class="err" id="gateErr"></div>
+    </form>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <aside class="side">
+    <div class="brand">
+      <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+      <div><b>GPU Monitor</b><small>ISPL 연구실 서버</small></div>
+    </div>
+    <nav class="nav">
+      <button data-view="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>실시간 모니터링</button>
+      <button data-view="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>사용률 통계</button>
+      <button data-view="reserve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3"/></svg>GPU 예약</button>
+      <button data-view="venues"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5V5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM8 7h8M8 11h6"/></svg>학회·저널</button>
+    </nav>
+    <div class="side-foot">
+      <button id="themeBtn" class="btn ghost" type="button">다크 모드</button>
+      <div class="muted small" id="sideMeta"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- 실시간 모니터링 -->
+    <section class="view" id="view-monitor">
+      <div class="page-head">
+        <div><h1>실시간 모니터링</h1><p id="monSub">서버 상태를 불러오는 중…</p></div>
+        <button class="btn" id="monRefresh" type="button">새로고침</button>
+      </div>
+      <div id="monNotice"></div>
+      <div class="kpis" id="monKpis"></div>
+      <div id="monBody"><div class="loading">불러오는 중…</div></div>
+    </section>
+
+    <!-- 사용률 통계 -->
+    <section class="view" id="view-usage">
+      <div class="page-head">
+        <div><h1>사용률 통계</h1><p>15분마다 기록된 GPU·CPU 사용률을 일간·주간·월간으로 묶어 봅니다 (KST)</p></div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="usPeriod">
+          <button data-p="day" class="active" type="button">일간</button>
+          <button data-p="week" type="button">주간</button>
+          <button data-p="month" type="button">월간</button>
+        </div>
+        <div class="group">
+          <button class="btn" id="usPrev" type="button" aria-label="이전">◀</button>
+          <span class="range-label" id="usRange">–</span>
+          <button class="btn" id="usNext" type="button" aria-label="다음">▶</button>
+          <button class="btn" id="usLatest" type="button">최근 데이터</button>
+        </div>
+      </div>
+      <div id="usNotice"></div>
+      <div class="kpis" id="usKpis"></div>
+      <div class="card">
+        <div class="card-head"><h2 id="usChartTitle">시간대별 GPU 사용률</h2>
+          <div class="legend"><span><i style="background:var(--util)"></i>사용률</span><span><i style="background:var(--occ)"></i>점유율</span></div></div>
+        <div class="chart" id="usChart"><div class="loading">불러오는 중…</div></div>
+      </div>
+      <div class="grid two" style="margin-top:16px">
+        <div class="card"><div class="card-head"><h2>GPU별 평균</h2><span class="muted small">사용률 / 점유율</span></div><div id="usGpu"></div></div>
+        <div class="card"><div class="card-head"><h2>CPU 서버 평균 사용률</h2></div><div id="usCpu"></div></div>
+      </div>
+      <div class="card"><div class="card-head"><h2>월별 추이</h2><span class="muted small">행을 누르면 그 달로 이동합니다</span></div><div id="usMonthly"></div></div>
+      <div class="foot" id="usFoot"></div>
+    </section>
+
+    <!-- GPU 예약 -->
+    <section class="view" id="view-reserve">
+      <div class="page-head">
+        <div><h1>GPU 예약</h1><p>연구실 공용 예약 시트와 연결되어 있습니다</p></div>
+        <button class="btn primary" id="resNewBtn" type="button">+ 새 예약</button>
+      </div>
+      <div class="toolbar">
+        <div class="group">
+          <button class="btn" id="resPrev" type="button" aria-label="이전 날">◀</button>
+          <input type="date" id="resDate">
+          <button class="btn" id="resNext" type="button" aria-label="다음 날">▶</button>
+          <button class="btn" id="resToday" type="button">오늘</button>
+        </div>
+        <span class="muted small" id="resStatus"></span>
+      </div>
+      <div class="card" id="resFormCard" hidden>
+        <div class="card-head"><h2>새 예약</h2><button class="btn" id="resFormClose" type="button">닫기</button></div>
+        <form id="resForm" class="form-grid" autocomplete="off">
+          <label>이름<input type="text" id="fUser" maxlength="20" required></label>
+          <label>서버<select id="fServer"></select></label>
+          <label>날짜<input type="date" id="fDate" required></label>
+          <label>시작<input type="time" id="fStart" value="09:00" step="1800" required></label>
+          <label>종료<input type="time" id="fEnd" value="18:00" step="1800" required></label>
+          <label class="wide" id="fGpuWrap">GPU 선택<div class="gpu-pick" id="fGpus"></div></label>
+          <label class="wide">메모<input type="text" id="fNote" maxlength="80" placeholder="실험 내용 (선택)"></label>
+          <div class="wide"><button class="btn primary" type="submit" id="fSubmit">예약 등록</button><div class="form-msg" id="fMsg"></div></div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2 id="resTlTitle">예약 현황</h2><span class="muted small">막대에 마우스를 올리면 메모가 보입니다</span></div>
+        <div id="resTimeline"><div class="loading">불러오는 중…</div></div>
+      </div>
+      <div class="grid two" style="margin-top:16px">
+        <div class="card"><div class="card-head"><h2>이 날의 예약</h2></div><div class="res-list" id="resDay"></div></div>
+        <div class="card"><div class="card-head"><h2>다가오는 예약 (7일)</h2></div><div class="res-list" id="resUpcoming"></div></div>
+      </div>
+    </section>
+
+    <!-- 학회·저널 -->
+    <section class="view" id="view-venues">
+      <div class="page-head">
+        <div><h1>학회·저널</h1><p id="vnSub">마감 일정과 저널 정보</p></div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="vnTabs">
+          <button data-t="deadlines" class="active" type="button">학회 마감</button>
+          <button data-t="special" type="button">스페셜 이슈</button>
+          <button data-t="journals" type="button">저널</button>
+        </div>
+        <div class="group">
+          <input type="search" id="vnSearch" placeholder="이름 검색">
+          <label class="muted small" id="vnPastWrap"><input type="checkbox" id="vnPast"> 지난 마감 포함</label>
+        </div>
+      </div>
+      <div class="chips" id="vnChips" style="margin-bottom:14px"></div>
+      <div class="card" id="vnBody"><div class="loading">불러오는 중…</div></div>
+    </section>
+
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

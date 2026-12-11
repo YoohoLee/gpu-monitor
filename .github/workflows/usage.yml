@@ -1,0 +1,41 @@
+name: Update usage stats
+
+# 원본 저장소(DonghoLEE-CV/gpu-dashboard)와 이 저장소의 data/server_status.json 기록을 읽어
+# data/usage_hourly.json(시간별 GPU·CPU 사용률)을 매시간 다시 만든다.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usage-stats
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch status history from the original repository
+        run: git clone --bare --quiet https://github.com/DonghoLEE-CV/gpu-dashboard.git /tmp/upstream.git
+
+      - name: Build data/usage_hourly.json
+        run: python3 scripts/build_usage.py --repo /tmp/upstream.git --repo . --out data/usage_hourly.json
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- data/usage_hourly.json; then
+            echo "usage data unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/usage_hourly.json
+          git commit -m "Update usage stats"
+          git push
